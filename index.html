@@ -393,6 +393,9 @@ footer a:hover { color: var(--white); }
 .wc-passes { display: grid; gap: 8px; }
 .wc-pass { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--anvil-deep); border: 1px solid var(--rule); }
 .wc-pass span { color: var(--white); font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.wc-pass-acts { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.wc-rm { font: inherit; font-size: 1.35rem; line-height: 1; color: var(--gray); background: none; border: 0; padding: 2px 6px; cursor: pointer; border-radius: 6px; }
+.wc-rm:hover, .wc-rm:focus-visible { color: var(--white); background: rgba(255,255,255,0.08); }
 .wc-pass a { font-family: var(--label); font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.9rem; color: var(--speed-lite); text-decoration: none; white-space: nowrap; }
 @media (max-width: 480px) { .wc-in { padding: 22px 18px 20px; } .wc-acts .btn { flex-basis: 100%; } }
 </style>
@@ -930,7 +933,7 @@ const SITE = {
       try {
         const keep = passes().filter(p => p.name.toLowerCase() !== name.toLowerCase());
         keep.push({ name, until: Date.now() + Math.max(1, Math.min(days || 1, 30)) * 864e5 });
-        localStorage.setItem(PASS_KEY, JSON.stringify(keep.slice(-6)));
+        localStorage.setItem(PASS_KEY, JSON.stringify(keep.slice(-3)));
       } catch (e) {}
     }
     function setDest(a) { a.href = dest; }
@@ -947,7 +950,14 @@ const SITE = {
         const n = document.createElement('span'); n.textContent = 'Waiver on file: ' + p.name;
         const a = document.createElement('a'); a.href = dest; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Book';
         a.addEventListener('click', () => dlg.close());
-        row.append(n, a); box.appendChild(row);
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'wc-rm'; x.textContent = '\u00D7';
+        x.setAttribute('aria-label', 'Remove ' + p.name + ' from this device');
+        x.addEventListener('click', () => {
+          try { localStorage.setItem(PASS_KEY, JSON.stringify(passes().filter(q => q.name.toLowerCase() !== p.name.toLowerCase()))); } catch (e) {}
+          row.remove(); if (!box.children.length) { box.hidden = true; $('wc-first').focus(); }
+        });
+        const acts = document.createElement('span'); acts.className = 'wc-pass-acts'; acts.append(a, x);
+        row.append(n, acts); box.appendChild(row);
       });
       box.hidden = !list.length;
       msg(''); ['wc-first-f', 'wc-last-f', 'wc-dob-f'].forEach(id => $(id).classList.remove('err'));
