@@ -180,6 +180,8 @@ footer a { color: var(--gray); }
     <div class="alert alert-info" id="not-live" hidden style="margin-bottom:20px">Online signing opens soon. Until then, email <a href="mailto:coach@instinctfootball954.com" style="color:#fff">coach@instinctfootball954.com</a> and I'll send you the waiver to sign.</div>
     <div class="alert alert-info" id="preview-note" hidden style="margin-bottom:20px">Preview: this copy of the page isn't connected to the signature sheet, so nothing you enter is saved.</div>
 
+    <div class="alert alert-info" id="from-booking" hidden style="margin-bottom:20px">Sign below, then you'll go straight back to booking.</div>
+
     <form id="waiver-form" novalidate>
       <section class="card" aria-labelledby="s1">
         <div class="card-h"><span class="n">Step 1</span><h2 id="s1">The athlete</h2></div>
@@ -289,7 +291,7 @@ footer a { color: var(--gray); }
       <dt>Record</dt><dd id="d-id"></dd>
     </dl>
     <div class="row">
-      <a class="btn" href="./#sessions">Book a session</a>
+      <a class="btn" href="./#sessions" id="book-next">Book a session</a>
       <button class="btn btn-ghost" type="button" id="another">Sign for another athlete</button>
     </div>
   </div>
@@ -318,6 +320,14 @@ const WAIVER_VERSION = "2026-10";
   if (notLive) { document.getElementById('not-live').hidden = false; const b = document.getElementById('submit-btn'); b.disabled = true; b.textContent = 'Signing opens soon'; }
   if (preview) document.getElementById('preview-note').hidden = false;
 
+  // Coming from a Book button: carry the birth date over and return to booking after signing
+  let fromBooking = null;
+  try {
+    const b = JSON.parse(sessionStorage.getItem('ifw-book') || 'null');
+    if (b && /^https:\/\/(book\.squareup\.com|square\.link|checkout\.square\.site)\//.test(b.next || '')) fromBooking = b;
+  } catch (e) {}
+  if (fromBooking) document.getElementById('from-booking').hidden = false;
+
   const docMinor = document.getElementById('doc-minor'), docAdult = document.getElementById('doc-adult');
   const guardian = document.getElementById('guardian-fields'), who = document.getElementById('who-signs');
   const ageNote = document.getElementById('age-note');
@@ -336,8 +346,6 @@ const WAIVER_VERSION = "2026-10";
     let age = null;
     if (/^\d{4}-\d{2}-\d{2}$/.test(dob)) age = ageOn(dob, new Date());
     const valid = age !== null && age >= 4 && age <= 99;
-    const dobFld = f('athleteDob').closest('.field');
-    if (dobFld) dobFld.classList.toggle('err', !!(dob || f('athleteDob').validity.badInput) && !valid);
     kind = valid && age >= 18 ? 'adult' : 'minor';
     docMinor.hidden = kind !== 'minor';
     docAdult.hidden = kind !== 'adult';
@@ -363,7 +371,7 @@ const WAIVER_VERSION = "2026-10";
       ? 'I am the parent or legal guardian of this athlete. I have read the entire waiver above, I understand it, and I agree to it on behalf of myself and my child.'
       : 'I am 18 or older. I have read the entire waiver above, I understand it, and I agree to it.';
     if (!valid) {
-      ageNote.textContent = (dob || f('athleteDob').validity.badInput) ? 'Invalid date' : 'This decides who signs.';
+      ageNote.textContent = dob ? 'Check the date of birth.' : 'This decides who signs.';
       who.innerHTML = 'Enter the athlete\'s date of birth above to see who signs.';
     } else if (kind === 'minor') {
       ageNote.textContent = 'Age ' + age + '. A parent or legal guardian signs.';
@@ -393,9 +401,6 @@ const WAIVER_VERSION = "2026-10";
     const dob = f('athleteDob'), btn = document.getElementById('yr-btn'), pop = document.getElementById('yr-pop');
     const grid = document.getElementById('yr-grid'), title = document.getElementById('yr-title'), back = document.getElementById('yr-back');
     const maxYear = new Date().getFullYear() - 4, minYear = maxYear - 95;
-    const today = new Date(), pad = n => String(n).padStart(2, '0');
-    dob.max = (today.getFullYear() - 4) + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
-    dob.min = (today.getFullYear() - 99) + '-01-01';
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     let backTo = null;
@@ -434,6 +439,7 @@ const WAIVER_VERSION = "2026-10";
     document.addEventListener('click', e => { if (!pop.hidden && e.target !== btn) open(false); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { open(false); btn.focus(); } });
   })();
+  if (fromBooking && /^\d{4}-\d{2}-\d{2}$/.test(fromBooking.dob || '')) { f('athleteDob').value = fromBooking.dob; setKind(); }
   f('athleteDob').addEventListener('change', () => { if (f('athleteDob').value !== jumpValue) jumpValue = ''; setKind(); });
   f('athleteDob').addEventListener('input', () => { if (f('athleteDob').value !== jumpValue) jumpValue = ''; setKind(); });
   setKind();
@@ -461,7 +467,7 @@ const WAIVER_VERSION = "2026-10";
       if (el.required && !String(el.value).trim()) return fail('Please fill in every required field.', el);
     }
     const age = ageOn(dob, new Date());
-    if (!(age >= 4 && age <= 99)) return fail('Invalid date', f('athleteDob'));
+    if (!(age >= 4 && age <= 99)) return fail("Please check the athlete's date of birth.", f('athleteDob'));
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f('email').value.trim())) return fail('Please enter a valid email address.', f('email'));
     tidyPhone(f('phone')); tidyPhone(f('emergencyPhone'));
     if (phoneDigits(f('phone').value).length !== 10) return fail('Please enter a 10-digit phone number.', f('phone'));
@@ -499,6 +505,18 @@ const WAIVER_VERSION = "2026-10";
     document.getElementById('done-copy').textContent = res.preview
       ? 'Preview only. Nothing was saved and no email was sent.'
       : 'A copy is on its way to ' + p.signer.email + '. If you don\'t see it in a few minutes, check your spam folder.';
+    if (fromBooking && !res.preview) {
+      const nb = document.getElementById('book-next');
+      nb.href = fromBooking.next; nb.target = '_blank'; nb.rel = 'noopener'; nb.textContent = 'Continue to booking';
+      const last = String(p.athlete.name).trim().split(/\s+/).filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).pop() || '';
+      try {
+        const now = Date.now();
+        const keep = JSON.parse(localStorage.getItem('ifw-waiver-pass') || '[]').filter(x => x && x.until > now && x.name && x.name.toLowerCase() !== last.toLowerCase());
+        if (last) keep.push({ name: last, until: now + 30 * 864e5 });
+        localStorage.setItem('ifw-waiver-pass', JSON.stringify(keep.slice(-6)));
+      } catch (e) {}
+      try { sessionStorage.removeItem('ifw-book'); } catch (e) {}
+    }
     scrollTo(0, 0); done.focus();
   }
 
