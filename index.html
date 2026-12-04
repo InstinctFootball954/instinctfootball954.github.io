@@ -367,6 +367,7 @@ footer a:hover { color: var(--white); }
 .wc input[type=text], .wc input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--white); background: var(--anvil-deep); border: 1px solid #4A5864; border-radius: 8px; padding: 11px 12px; min-height: 46px; color-scheme: dark; }
 .wc input:focus { outline: none; border-color: var(--speed-lite); }
 .wc .err input { border-color: var(--wc-bad); }
+.wc-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .wc-dob { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .wc-dob input::-webkit-calendar-picker-indicator { display: none; }
 .wc-pick { font: inherit; font-size: 0.95rem; font-weight: 600; color: var(--white); background: var(--speed); border: 1px solid rgba(127,170,224,0.55); border-radius: 8px; padding: 0 14px; min-height: 46px; cursor: pointer; white-space: nowrap; }
@@ -751,9 +752,12 @@ footer a:hover { color: var(--white); }
     </div>
 
     <form class="wc-in" id="wc-ask" style="padding:0" novalidate>
-      <p>Every athlete needs a signed waiver on file before booking. Enter the athlete's last name and date of birth and we'll check.</p>
+      <p>Every athlete needs a signed waiver on file before booking. Enter the athlete's name and date of birth and we'll check.</p>
       <div class="wc-passes" id="wc-passes" hidden></div>
-      <label class="wc-field" id="wc-last-f"><span>Athlete's last name</span><input type="text" id="wc-last" autocomplete="family-name" maxlength="60"></label>
+      <div class="wc-names">
+        <label class="wc-field" id="wc-first-f"><span>First name</span><input type="text" id="wc-first" autocomplete="off" maxlength="60"></label>
+        <label class="wc-field" id="wc-last-f"><span>Last name</span><input type="text" id="wc-last" autocomplete="off" maxlength="60"></label>
+      </div>
       <div class="wc-field" id="wc-dob-f">
         <label class="wc-lbl" for="wc-dob">Athlete's date of birth</label>
         <div class="wc-dob">
@@ -946,9 +950,10 @@ const SITE = {
         row.append(n, a); box.appendChild(row);
       });
       box.hidden = !list.length;
-      msg(''); $('wc-last-f').classList.remove('err'); $('wc-dob-f').classList.remove('err');
+      msg(''); ['wc-first-f', 'wc-last-f', 'wc-dob-f'].forEach(id => $(id).classList.remove('err'));
+      ['wc-first', 'wc-last', 'wc-dob'].forEach(id => { $(id).value = ''; });
       show('wc-ask'); dlg.showModal();
-      if (!list.length) $('wc-last').focus();
+      if (!list.length) $('wc-first').focus();
     }
 
     document.addEventListener('click', e => {
@@ -961,11 +966,11 @@ const SITE = {
     $('wc-x').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
     ['wc-continue', 'wc-anyway'].forEach(id => $(id).addEventListener('click', () => dlg.close()));
-    $('wc-retry').addEventListener('click', () => { show('wc-ask'); $('wc-last').focus(); });
+    $('wc-retry').addEventListener('click', () => { show('wc-ask'); $('wc-first').focus(); });
 
     function toWaiver(e) {
       e.preventDefault();
-      try { sessionStorage.setItem('ifw-book', JSON.stringify({ next: dest, kind, last: $('wc-last').value.trim(), dob: $('wc-dob').value })); } catch (err) {}
+      try { sessionStorage.setItem('ifw-book', JSON.stringify({ next: dest, kind, first: $('wc-first').value.trim(), last: $('wc-last').value.trim(), dob: $('wc-dob').value })); } catch (err) {}
       location.href = 'waiver.html';
     }
     $('wc-sign').addEventListener('click', toWaiver);
@@ -973,18 +978,19 @@ const SITE = {
 
     $('wc-ask').addEventListener('submit', async e => {
       e.preventDefault();
-      const last = $('wc-last').value.trim(), dob = $('wc-dob').value;
-      $('wc-last-f').classList.remove('err'); $('wc-dob-f').classList.remove('err');
+      const first = $('wc-first').value.trim(), last = $('wc-last').value.trim(), dob = $('wc-dob').value;
+      ['wc-first-f', 'wc-last-f', 'wc-dob-f'].forEach(id => $(id).classList.remove('err'));
+      if (!/[A-Za-zÀ-ɏ]/.test(first)) { $('wc-first-f').classList.add('err'); msg("Enter the athlete's first name."); $('wc-first').focus(); return; }
       if (!/[A-Za-zÀ-ɏ]/.test(last)) { $('wc-last-f').classList.add('err'); msg("Enter the athlete's last name."); $('wc-last').focus(); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || !(ageOn(dob) >= 4 && ageOn(dob) <= 99)) { $('wc-dob-f').classList.add('err'); msg("Check the athlete's date of birth."); $('wc-dob').focus(); return; }
       msg('');
       const go = $('wc-go'); go.disabled = true; go.textContent = 'Checking...';
       const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 15000);
       try {
-        const r = await fetch(CHECK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'check', last, dob }), signal: ctl.signal });
+        const r = await fetch(CHECK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'check', first, last, dob }), signal: ctl.signal });
         const res = await r.json();
         if (!res.ok) { $('wc-err-t').textContent = (res.error ? res.error + ' ' : '') + "If you've already signed the waiver, you can continue. Otherwise, sign it first."; show('wc-err'); }
-        else if (res.current) { remember(last.replace(/\s+/g, ' '), res.days); show('wc-ok'); $('wc-continue').focus(); }
+        else if (res.current) { remember((first + ' ' + last).replace(/\s+/g, ' '), res.days); show('wc-ok'); $('wc-continue').focus(); }
         else { show('wc-none'); $('wc-sign').focus(); }
       } catch (err) {
         $('wc-err-t').textContent = "If you've already signed the waiver, you can continue. Otherwise, sign it first.";
